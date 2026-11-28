@@ -20,23 +20,25 @@ def load_segments(source: str, model: str = "", language: str = "zh") -> List[pa
     if not os.path.exists(source):
         raise CliError("找不到文件：%s" % source)
     if transcribe.audio_ext(source):
-        text = transcribe.transcribe(source, model=model, language=language)
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
-            fh.write(text)
-            temp_path = fh.name
-        try:
-            return parsing.load(temp_path)
-        finally:
-            os.unlink(temp_path)
+        return transcribe.transcribe_segments(source, model=model, language=language)
     return parsing.load(source)
 
 
 def cmd_transcribe(args) -> int:
-    text = transcribe.transcribe(args.audio, model=args.model, language=args.language, backend=args.backend)
+    segments = transcribe.transcribe_segments(
+        args.audio, model=args.model, language=args.language, backend=args.backend
+    )
+    ext = os.path.splitext(args.output)[1].lower() if args.output else ""
+    text = "\n".join(segment.text for segment in segments).strip()
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:
-            fh.write(text + "\n")
-        print("转写写好了：%s" % args.output)
+            if ext == ".srt":
+                fh.write(parsing.dump_srt(segments))
+            elif ext == ".vtt":
+                fh.write(parsing.dump_vtt(segments))
+            else:
+                fh.write(text + "\n")
+        print("转写写好了：%s（%d 段）" % (args.output, len(segments)))
     else:
         print(text)
     return 0

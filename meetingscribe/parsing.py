@@ -37,8 +37,11 @@ SPEAKER = re.compile(r"^\s*(?:\[(\d[\d:]*)\]\s*)?([^:：]{1,24})[:：]\s*(.+)$")
 TAG = re.compile(r"<[^>]+>")
 
 
-def _stamp(match: re.Match) -> float:
-    hours, minutes, seconds, millis = match.group(1), match.group(2), match.group(3), match.group(4)
+def _stamp(match: re.Match, offset: int = 0) -> float:
+    hours = match.group(1 + offset)
+    minutes = match.group(2 + offset)
+    seconds = match.group(3 + offset)
+    millis = match.group(4 + offset)
     return int(hours) * 3600 + int(minutes) * 60 + int(seconds) + int(millis) / 1000.0
 
 
@@ -53,8 +56,11 @@ def parse_timed(text: str, pattern: re.Pattern) -> List[Segment]:
             index += 1
             continue
         start = _stamp(match)
-        end_match = pattern.search(line, match.end())
-        end = _stamp(end_match) if end_match else start
+        if match.re.groups >= 8:
+            end = _stamp(match, 4)
+        else:
+            end_match = pattern.search(line, match.end())
+            end = _stamp(end_match) if end_match else start
         index += 1
         body: List[str] = []
         while index < len(lines) and not pattern.search(lines[index]) and lines[index].strip():
@@ -130,3 +136,33 @@ def full_text(segments: List[Segment]) -> str:
 
 def duration(segments: List[Segment]) -> float:
     return max((s.end for s in segments), default=0.0)
+
+def fmt_srt_time(seconds: float) -> str:
+    millis = int(round(max(0.0, seconds) * 1000))
+    hours, rest = divmod(millis, 3600000)
+    minutes, rest = divmod(rest, 60000)
+    secs, ms = divmod(rest, 1000)
+    return "%02d:%02d:%02d,%03d" % (hours, minutes, secs, ms)
+
+
+def dump_srt(segments: List[Segment]) -> str:
+    blocks: List[str] = []
+    for index, segment in enumerate(segments, start=1):
+        end = segment.end if segment.end > segment.start else segment.start + 3.0
+        speaker = segment.speaker + ": " if segment.speaker else ""
+        blocks.append(
+            "%d\n%s --> %s\n%s%s" % (index, fmt_srt_time(segment.start), fmt_srt_time(end), speaker, segment.text)
+        )
+    return "\n\n".join(blocks) + "\n"
+
+
+def dump_vtt(segments: List[Segment]) -> str:
+    blocks: List[str] = ["WEBVTT", ""]
+    for segment in segments:
+        end = segment.end if segment.end > segment.start else segment.start + 3.0
+        start_s = fmt_srt_time(segment.start).replace(",", ".")
+        end_s = fmt_srt_time(end).replace(",", ".")
+        speaker = segment.speaker + ": " if segment.speaker else ""
+        blocks.append("%s --> %s\n%s%s" % (start_s, end_s, speaker, segment.text))
+        blocks.append("")
+    return "\n".join(blocks)

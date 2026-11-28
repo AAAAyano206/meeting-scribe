@@ -52,8 +52,11 @@ $ meeting-scribe digest ~/Meetings/standup.m4a -o minutes.md --title "v0.2 发�
 优先级：`--backend` 指定 > `MEETING_SCRIBE_TRANSCRIBE_CMD` > `whisper-cli` > `whisper` > `mlx_whisper`。
 
 ```bash
-# whisper.cpp（先在 Hugging Face 下个 ggml-base.bin）
+# whisper.cpp（先在 Hugging Face 下个 ggml-base.bin 或更大的模型）
 meeting-scribe digest 周会.m4a -m ~/models/ggml-base.bin -o 周会.md --title "周会"
+
+# 只转写：输出后缀决定格式（.srt / .vtt / 其他=纯文本）
+meeting-scribe transcribe 周会.m4a -m ~/models/ggml-base.bin -o 周会.srt
 
 # openai-whisper
 meeting-scribe transcribe 周会.m4a --model small -o 周会.txt
@@ -61,6 +64,9 @@ meeting-scribe transcribe 周会.m4a --model small -o 周会.txt
 # 已经有字幕
 meeting-scribe digest 周会.srt -o 周会.md
 ```
+
+模型越大越准：`tiny` 只适合试试链路，中文会议建议 `base` 起步、正式记录用 `small` 以上。
+whisper.cpp 输出的字幕带时间轴，`digest` 会沿用；如果是纯文本，全文段就不带时间戳。
 
 ## 它怎么「懂」会议
 
@@ -86,7 +92,7 @@ Python 3.9+，纯标准库（转写依赖你自己装的外部工具）。
 
 | 命令 | 作用 |
 | --- | --- |
-| `transcribe AUDIO` | 只转写，输出纯文本 |
+| `transcribe AUDIO` | 转写；`-o` 后缀 `.srt`/`.vtt` 时输出带时间轴的字幕，否则纯文本 |
 | `digest SOURCE [-o FILE]` | 生成完整纪要到文件或 stdout |
 | `todos SOURCE [--json]` | 只列待办（`- [ ]` 或 JSON） |
 | `speakers SOURCE` | 每个人说了多少次、多少字、占比条 |
@@ -97,7 +103,7 @@ Python 3.9+，纯标准库（转写依赖你自己装的外部工具）。
 ## 隐私
 
 - 转写在本地跑（whisper.cpp / whisper / mlx-whisper 都是本地推理），**没有网络请求**。
-- 不保存音频副本；`digest` 用完临时转写文件就删。
+- 不保存音频副本；转写结果在内存里直接变成纪要，`-o` 之外不落地。
 - 生成的纪要就是你指定的那个 Markdown 文件，没有别的状态。
 
 ## 开发

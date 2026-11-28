@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from typing import List, Optional
 
-from .parsing import ScribeError
+from .parsing import Segment, ScribeError, SRT_TIME, parse_timed
 
 AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".mp4", ".aac", ".flac", ".ogg", ".caf", ".aiff", ".wma"}
 ENV_CMD = "MEETING_SCRIBE_TRANSCRIBE_CMD"
@@ -42,7 +42,7 @@ def _run(command: List[str]) -> str:
     return result.stdout
 
 
-def transcribe(
+def transcribe_segments(
     path: str,
     model: str = "",
     language: str = "zh",
@@ -68,33 +68,47 @@ def transcribe(
         parts = shlex.split(custom or "")
         if not parts:
             raise ScribeError("%s 是空的" % ENV_CMD)
-        return _run(parts + [path]).strip()
+        text = _run(parts + [path]).strip()
+        return [Segment(text)] if text else []
 
     if chosen == "whisper-cli":
         if not model:
             raise ScribeError("whisper.cpp 需要模型：-m /path/to/ggml-base.bin")
-        return _run([chosen, "-m", model, "-f", path, "-l", language, "-nt"]).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = os.path.join(tmp, "out")
+            _run([chosen, "-m", model, "-f", path, "-l", language, "-osrt", "-of", base])
+            produced = base + ".srt"
+            if not os.path.exists(produced):
+                raise ScribeError("whisper-cli 跑完了但没找到字幕文件")
+            with open(produced, encoding="utf-8") as fh:
+                return parse_timed(fh.read(), SRT_TIME)
 
     if chosen == "whisper":
         with tempfile.TemporaryDirectory() as tmp:
             _run([chosen, path, "--model", model or "base", "--language", language,
-                  "--output_format", "txt", "--output_dir", tmp, "--fp16", "False"])
+                  "--output_format", "srt", "--output_dir", tmp, "--fp16", "False"])
             base = os.path.splitext(os.path.basename(path))[0]
-            txt = os.path.join(tmp, base + ".txt")
-            if not os.path.exists(txt):
+            produced = os.path.join(tmp, base + ".srt")
+            if not os.path.exists(produced):
                 raise ScribeError("whisper 跑完了但没找到输出文件")
-            with open(txt, encoding="utf-8") as fh:
-                return fh.read().strip()
+            with open(produced, encoding="utf-8") as fh:
+                return parse_timed(fh.read(), SRT_TIME)
 
     if chosen == "mlx_whisper":
         with tempfile.TemporaryDirectory() as tmp:
             _run([shutil.which("python") or "python", "-m", "mlx_whisper", path,
                   "--model", model or "mlx-community/whisper-base-mlx",
-                  "--language", language, "--output-dir", tmp, "--output-format", "txt"])
-            files = [name for name in os.listdir(tmp) if name.endswith(".txt")]
+                  "--language", language, "--output-dir", tmp, "--output-format", "srt"])
+            files = [name for name in os.listdir(tmp) if name.endswith(".srt")]
             if not files:
                 raise ScribeError("mlx_whisper 跑完了但没找到输出文件")
             with open(os.path.join(tmp, files[0]), encoding="utf-8") as fh:
-                return fh.read().strip()
+                return parse_timed(fh.read(), SRT_TIME)
 
     raise ScribeError("不认识的转写后端：%s" % chosen)
+
+
+def transcribe(path: str, model: str = "", language: str = "zh", backend: Optional[str] = None) -> str:
+    """兼容旧接口：只返回纯文本。"""
+    segments = transcribe_segments(path, model=model, language=language, backend=backend)
+    return "\n".join(segment.text for segment in segments).strip()

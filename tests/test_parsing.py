@@ -58,3 +58,24 @@ def test_speaker_stats_and_duration():
     stats = parsing.speaker_stats(segments)
     assert stats[0]["speaker"] == "张三"
     assert parsing.duration(segments) == 25
+
+
+def test_srt_end_times_are_kept():
+    segments = parsing.parse_timed(SRT, parsing.SRT_TIME)
+    assert segments[0].end == 4.0
+    assert segments[-1].end == 12.0
+
+
+def test_dump_srt_roundtrip():
+    segments = parsing.parse_timed(SRT, parsing.SRT_TIME)
+    again = parsing.parse_timed(parsing.dump_srt(segments), parsing.SRT_TIME)
+    assert [(s.start, s.end, s.text) for s in again] == [
+        (s.start, s.end, s.text) for s in segments
+    ]
+
+
+def test_dump_vtt_has_header_and_times():
+    segments = parsing.parse_timed(SRT, parsing.SRT_TIME)
+    body = parsing.dump_vtt(segments)
+    assert body.startswith("WEBVTT")
+    assert "00:00:01.000 --> 00:00:04.000" in body
