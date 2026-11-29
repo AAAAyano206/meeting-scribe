@@ -1,5 +1,8 @@
 # meeting-scribe 📝
 
+
+[![test](https://github.com/AAAAyano206/meeting-scribe/actions/workflows/test.yml/badge.svg)](https://github.com/AAAAyano206/meeting-scribe/actions/workflows/test.yml)
+[![release](https://github.com/AAAAyano206/meeting-scribe/actions/workflows/release.yml/badge.svg)](https://github.com/AAAAyano206/meeting-scribe/actions/workflows/release.yml)
 把会议录音变成一份能直接发出去的纪要：**本地转写 → 摘要 → 待办 / 决定 / 待确认问题**。全程不联网，音频不出本机。
 
 ```
@@ -79,6 +82,14 @@ whisper.cpp 输出的字幕带时间轴，`digest` 会沿用；如果是纯文�
 - **说话人**：认 `张三: …` 这种行首标签，SRT/VTT 的时间轴也会保留到全文里。
 
 所以它像「会议速记的初稿」，比逐字稿好读，但不会替你编结论——抓不到的会在纪要里写「没抓到」。
+
+## 用法
+
+```bash
+meeting-scribe transcribe meeting.m4a -o meeting.srt   # 本地转写
+meeting-scribe digest meeting.srt                      # 摘要 + 决定 + 待办
+meeting-scribe todos meeting.srt                       # 只看待办
+```
 
 ## 安装
 
